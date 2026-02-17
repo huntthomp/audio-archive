@@ -35,24 +35,35 @@ services:
     networks:
       - audio-archive-network
     depends_on:
-      - auth-service
+      auth-service:
+        condition: service_healthy
 
 
   #
   # Message broker
   #
   rabbitmq:
-    image: rabbitmq:4.2.3-management-alpine
+    build:
+      context: ../rabbitmq
+      dockerfile: Dockerfile
     container_name: rabbitmq
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USERNAME}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASSWORD}
+      RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD}
+      RABBITMQ_ADMIN_USERNAME: ${RABBITMQ_ADMIN_USERNAME}
+      AUTH_SERVICE_RABBITMQ_USERNAME: ${AUTH_SERVICE_RABBITMQ_USERNAME}
+      AUTH_SERVICE_RABBITMQ_PASSWORD: ${AUTH_SERVICE_RABBITMQ_PASSWORD}
     ports:
       - "${RABBIT_MQ_WEB_PORT}:15672"
     networks:
       - audio-archive-network
     volumes:
-      - rabbitmq_data:/var/lib/rabbitmq  
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/local/bin/healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s 
 
   #
   # Auth Service
@@ -64,6 +75,7 @@ services:
     container_name: auth-service
     environment:
       DB_CONNECTION_STRING: "postgres://${AUTH_SERVICE_DB_USERNAME}:${AUTH_SERVICE_DB_PASSWORD}@auth-postgres:5432/postgres?sslmode=disable"
+      RABBIT_MQ_CONNECTION_STRING: "amqp://${AUTH_SERVICE_RABBITMQ_USERNAME}:${AUTH_SERVICE_RABBITMQ_PASSWORD}@rabbitmq:5672/"
       PUBLIC_HOST: ${PUBLIC_HOST_NAME}
       JWT_SECRET: ${JWT_SECRET}
       SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID}
@@ -74,7 +86,14 @@ services:
       - "${AUTH_SERVICE_PORT}:8080"
     networks:
       - audio-archive-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:8080/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       auth-postgres:
         condition: service_healthy
   
