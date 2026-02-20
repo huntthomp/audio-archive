@@ -15,6 +15,8 @@ import (
 
 	"hlthompson.dev/audio-archive-auth/internal/config"
 	"hlthompson.dev/audio-archive-auth/internal/db"
+	"hlthompson.dev/audio-archive-auth/internal/workers"
+
 	"hlthompson.dev/audio-archive-auth/internal/server"
 )
 
@@ -32,12 +34,14 @@ func run(ctx context.Context) error {
 
 	mainconfig := config.LoadConfig()
 
+	// Database initialization
 	databaseConnection, dbStore, err := db.InitDB(mainconfig.DBConnectionString)
 	if err != nil {
 		return err
 	}
 	defer databaseConnection.Close()
 
+	// Http server initialization
 	srv := server.NewServer(
 		&mainconfig,
 		dbStore,
@@ -47,6 +51,7 @@ func run(ctx context.Context) error {
 		Handler: srv,
 	}
 
+	// Run http server
 	go func() {
 		log.Printf("listening on %s\n", httpServer.Addr)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -66,6 +71,14 @@ func run(ctx context.Context) error {
 		if err := httpServer.Shutdown(shutdownCtx); err != nil {
 			fmt.Fprintf(os.Stderr, "error shutting down http server: %s\n", err)
 		}
+	}()
+
+	workers := workers.NewOutboxWorker(dbStore, mainconfig.RabbitMQConnectionString)
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		workers.Run(ctx)
 	}()
 
 	wg.Wait()

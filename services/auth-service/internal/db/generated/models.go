@@ -6,10 +6,22 @@ package generated
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+type InfraOutboxEvent struct {
+	ID            uuid.UUID
+	EventType     string
+	Payload       json.RawMessage
+	Status        string
+	RetryCount    int32
+	PublishedAt   sql.NullTime
+	LastAttemptAt sql.NullTime
+	CreatedAt     time.Time
+}
 
 type UsersSession struct {
 	ID               uuid.UUID
@@ -39,6 +51,6 @@ type UsersUser struct {
 	Country         sql.NullString
 	Product         sql.NullString
 	AccountStatus   string
-	LastLogin       sql.NullTime
+	LastLogin       time.Time
 	CreatedAt       time.Time
 }

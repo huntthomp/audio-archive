@@ -8,11 +8,15 @@ package generated
 import (
 	"context"
 	"database/sql"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 const upsertUser = `-- name: UpsertUser :one
 INSERT INTO
     users.users (
+        id,
         spotify_user_id,
         display_name,
         profile_image_url,
@@ -22,7 +26,7 @@ INSERT INTO
         last_login
     )
 VALUES
-    ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (spotify_user_id) DO
+    ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (spotify_user_id) DO
 UPDATE
 SET
     display_name = EXCLUDED.display_name,
@@ -35,17 +39,19 @@ SET
 `
 
 type UpsertUserParams struct {
+	ID              uuid.UUID
 	SpotifyUserID   string
 	DisplayName     sql.NullString
 	ProfileImageUrl sql.NullString
 	Email           sql.NullString
 	Country         sql.NullString
 	Product         sql.NullString
-	LastLogin       sql.NullTime
+	LastLogin       time.Time
 }
 
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) (UsersUser, error) {
 	row := q.db.QueryRowContext(ctx, upsertUser,
+		arg.ID,
 		arg.SpotifyUserID,
 		arg.DisplayName,
 		arg.ProfileImageUrl,

@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"hlthompson.dev/audio-archive-auth/internal/config"
 	"hlthompson.dev/audio-archive-auth/internal/db"
 	"hlthompson.dev/audio-archive-auth/internal/db/generated"
+	"hlthompson.dev/audio-archive-auth/internal/messaging"
 	"hlthompson.dev/audio-archive-auth/internal/spotify"
 )
 
@@ -24,6 +24,7 @@ type Handler struct {
 	config        config.Config
 	jwtService    *auth.JWTService
 	cookieService *auth.CookieService
+	outboxService *messaging.OutboxService
 }
 
 func NewHandler(
@@ -32,6 +33,7 @@ func NewHandler(
 	config config.Config,
 	jwtService *auth.JWTService,
 	cookieService *auth.CookieService,
+	outboxService *messaging.OutboxService,
 ) *Handler {
 	return &Handler{
 		store:         store,
@@ -39,6 +41,7 @@ func NewHandler(
 		config:        config,
 		jwtService:    jwtService,
 		cookieService: cookieService,
+		outboxService: outboxService,
 	}
 }
 
@@ -62,21 +65,15 @@ func (h *Handler) fetchSpotifyUser(ctx context.Context, token *oauth2.Token) (sp
 // saveUserData persists user data
 //
 // Users are upserted into a postgres database
+// This method also adds an event to the outbox to be broadcasted to RabbitMQ
 func (h *Handler) saveUserData(ctx context.Context, spotifyUser spotify.SpotifyUser, token *oauth2.Token) (generated.UsersUser, error) {
-	returnedUser, err := h.db.UpsertUser(ctx,
-		spotifyUser,
-		time.Now(),
-	)
+	user, _, _, err := h.db.IngestUser(ctx, spotifyUser, token.RefreshToken, h.outboxService)
+
 	if err != nil {
-		return generated.UsersUser{}, fmt.Errorf("upsert user: %w", err)
+		return generated.UsersUser{}, err
 	}
 
-	_, err = h.db.UpsertSpotifyCredentials(ctx, returnedUser.ID, token.AccessToken)
-	if err != nil {
-		return returnedUser, fmt.Errorf("upsert credentials: %w", err)
-	}
-
-	return returnedUser, nil
+	return user, nil
 }
 
 // clearSession clears the http session handling state token validation in the OAuth Process

@@ -92,8 +92,10 @@ services:
       timeout: 5s
       retries: 5
     depends_on:
-      rabbitmq:
-        condition: service_healthy
+#   Auth service still relies on RabbitMQ however and outbox 
+#   system is implemented to reduce service fragility
+#      rabbitmq:
+#        condition: service_healthy
       auth-postgres:
         condition: service_healthy
   

@@ -8,6 +8,7 @@ import (
 	"hlthompson.dev/audio-archive-auth/internal/config"
 	"hlthompson.dev/audio-archive-auth/internal/db"
 	"hlthompson.dev/audio-archive-auth/internal/handlers"
+	"hlthompson.dev/audio-archive-auth/internal/messaging"
 )
 
 // AddRoutes centralized all application routes
@@ -38,12 +39,15 @@ func AddRoutes(
 		auth.DefaultCookieConfig(config.PublicHost),
 	)
 
+	outboxService := messaging.NewOutboxService("auth")
+
 	h := handlers.NewHandler(
 		store,
 		dbStore,
 		config,
 		jwtService,
 		cookieService,
+		outboxService,
 	)
 
 	// Register routes
@@ -52,5 +56,9 @@ func AddRoutes(
 	mux.Handle("/auth/spotify/callback", Methods(http.MethodGet)(h.HandleSpotifyCallback()))
 	mux.Handle("/auth/validate", Methods(http.MethodGet)(h.HandleValidate()))
 	mux.Handle("/auth/refresh", Methods(http.MethodPost)(h.HandleRefresh()))
+
+	mux.Handle("/health", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
 	mux.Handle("/", http.NotFoundHandler())
 }

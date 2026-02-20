@@ -3,13 +3,19 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 	"hlthompson.dev/audio-archive-auth/internal/db/generated"
+	"hlthompson.dev/audio-archive-auth/internal/messaging"
 	"hlthompson.dev/audio-archive-auth/internal/spotify"
 )
 
+// Store acts an an abstraction layer for any database related operations
+//
+// Some functions are largely redundant, however Store unifies transactional logic
+// for some operations such as user updating/creation
 type Store struct {
 	db *sql.DB
 	q  *generated.Queries
@@ -38,41 +44,114 @@ func InitDB(connectionString string) (*sql.DB, *Store, error) {
 	return databaseConnection, dbStore, nil
 }
 
-func (s *Store) GetAllUsers(ctx context.Context, id int32) ([]generated.UsersUser, error) {
-	return s.q.GetAllUsers(ctx)
-}
-
-func (s *Store) UpsertUser(
+// Ingest user handles upserting the user and user's spotify credentials,
+// as well as publishing events to the outbox table to be broadcasted to RabbitMQ
+func (s *Store) IngestUser(
 	ctx context.Context,
 	spotifyUser spotify.SpotifyUser,
-	lastLogin time.Time,
-) (generated.UsersUser, error) {
+	refreshToken string,
+	outboxService *messaging.OutboxService,
+) (
+	generated.UsersUser,
+	generated.UsersSpotifyCredential,
+	generated.InfraOutboxEvent,
+	error) {
 
-	params := generated.UpsertUserParams{
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return generated.UsersUser{},
+			generated.UsersSpotifyCredential{},
+			generated.InfraOutboxEvent{},
+			err
+	}
+
+	qtx := s.q.WithTx(tx)
+
+	// Ensure rollback
+	defer func() {
+		if err != nil {
+			tx.Rollback()
+		}
+	}()
+
+	// NOTE: if the user already exists then this uuid is not used
+	// The returned id MUST be used when updating credentials for example
+	userID := uuid.New()
+
+	// Upsert user
+	upsertUserParams := generated.UpsertUserParams{
+		ID:              userID,
 		SpotifyUserID:   spotifyUser.ID,
 		DisplayName:     sql.NullString{String: spotifyUser.DisplayName, Valid: spotifyUser.DisplayName != ""},
 		ProfileImageUrl: sql.NullString{String: spotifyUser.Images[0].URL, Valid: spotifyUser.Images[0].URL != ""},
 		Email:           sql.NullString{String: spotifyUser.Email, Valid: spotifyUser.Email != ""},
 		Country:         sql.NullString{String: spotifyUser.Country, Valid: spotifyUser.Country != ""},
 		Product:         sql.NullString{String: spotifyUser.Product, Valid: spotifyUser.Product != ""},
-		LastLogin:       sql.NullTime{Time: lastLogin, Valid: !lastLogin.IsZero()},
+		LastLogin:       time.Now(),
 	}
 
-	return s.q.UpsertUser(ctx, params)
-}
+	user, err := qtx.UpsertUser(ctx, upsertUserParams)
+	if err != nil {
+		return generated.UsersUser{},
+			generated.UsersSpotifyCredential{},
+			generated.InfraOutboxEvent{},
+			err
+	}
+	userID = user.ID
 
-func (s *Store) UpsertSpotifyCredentials(
-	ctx context.Context,
-	userID uuid.UUID,
-	refreshToken string,
-) (generated.UsersSpotifyCredential, error) {
-
-	params := generated.UpsertSpotifyCredentialsParams{
+	// Upsert credentials
+	upsertUserCredentialsParams := generated.UpsertSpotifyCredentialsParams{
 		UserID:       userID,
 		RefreshToken: refreshToken,
 	}
 
-	return s.q.UpsertSpotifyCredentials(ctx, params)
+	spotifyCredentials, err := qtx.UpsertSpotifyCredentials(ctx, upsertUserCredentialsParams)
+	if err != nil {
+		return generated.UsersUser{},
+			generated.UsersSpotifyCredential{},
+			generated.InfraOutboxEvent{},
+			err
+	}
+
+	// Create outbox event
+	eventData := messaging.UserUpdated{
+		UserID:    userID,
+		SpotifyID: spotifyUser.ID,
+		Status:    user.AccountStatus,
+	}
+	event := outboxService.GenerateEvent("user.updated", eventData)
+
+	eventBytes, err := json.Marshal(event)
+	if err != nil {
+		return generated.UsersUser{},
+			generated.UsersSpotifyCredential{},
+			generated.InfraOutboxEvent{},
+			err
+	}
+
+	createOutboxEventParams := generated.CreateOutboxEventParams{
+		ID:        event.EventID,
+		EventType: event.EventType,
+		Payload:   json.RawMessage(eventBytes),
+	}
+
+	outboxEvent, err := qtx.CreateOutboxEvent(ctx, createOutboxEventParams)
+	if err != nil {
+		return generated.UsersUser{},
+			generated.UsersSpotifyCredential{},
+			generated.InfraOutboxEvent{},
+			err
+	}
+
+	// Commit trasaction
+	if err = tx.Commit(); err != nil {
+		return generated.UsersUser{},
+			generated.UsersSpotifyCredential{},
+			generated.InfraOutboxEvent{},
+			err
+	}
+
+	return user, spotifyCredentials, outboxEvent, nil
 }
 
 func (s *Store) CreateUserSession(
@@ -94,4 +173,17 @@ func (s *Store) UpdateUserSession(
 	updatedUserSessionParams generated.UpdateUserSessionParams,
 ) (generated.UsersSession, error) {
 	return s.q.UpdateUserSession(ctx, updatedUserSessionParams)
+}
+
+func (s *Store) GetUnpublishedOutboxEvents(
+	ctx context.Context,
+) ([]generated.InfraOutboxEvent, error) {
+	return s.q.GetUnpublishedOutboxEvents(ctx)
+}
+
+func (s *Store) UpdateOutboxEvent(
+	ctx context.Context,
+	updateOutboxEventParams generated.UpdateOutboxEventParams,
+) (generated.InfraOutboxEvent, error) {
+	return s.q.UpdateOutboxEvent(ctx, updateOutboxEventParams)
 }

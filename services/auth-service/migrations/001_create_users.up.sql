@@ -1,7 +1,7 @@
 CREATE SCHEMA IF NOT EXISTS users;
 
 CREATE TABLE IF NOT EXISTS users.users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     spotify_user_id TEXT UNIQUE NOT NULL,
     display_name TEXT,
     profile_image_url TEXT,
@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS users.users (
     country TEXT,
     product TEXT,
     account_status TEXT NOT NULL DEFAULT 'active',
-    last_login TIMESTAMPTZ,
+    last_login TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
