@@ -52,6 +52,8 @@ services:
       RABBITMQ_ADMIN_USERNAME: ${RABBITMQ_ADMIN_USERNAME}
       AUTH_SERVICE_RABBITMQ_USERNAME: ${AUTH_SERVICE_RABBITMQ_USERNAME}
       AUTH_SERVICE_RABBITMQ_PASSWORD: ${AUTH_SERVICE_RABBITMQ_PASSWORD}
+      SPOTIFY_SYNC_SERVICE_RABBITMQ_USERNAME: ${SPOTIFY_SYNC_SERVICE_RABBITMQ_USERNAME}
+      SPOTIFY_SYNC_SERVICE_RABBITMQ_PASSWORD: ${SPOTIFY_SYNC_SERVICE_RABBITMQ_PASSWORD}
     ports:
       - "${RABBIT_MQ_WEB_PORT}:15672"
     networks:
@@ -120,33 +122,42 @@ services:
   #
   # Spotify Sync Service
   #
-  # spotify-sync-service:
-  #   build:
-  #     context: ../../services/spotify-sync-service
-  #     dockerfile: Dockerfile
-  #   container_name: spotify-sync-service
-  #   ports:
-  #     - "${SPOTIFY_SYNC_SERVICE_PORT}:8080"
-  #   networks:
-  #     - audio-archive-network
+  spotify-sync-service:
+    build:
+      context: ../../services/spotify-sync-service
+      dockerfile: Dockerfile
+    container_name: spotify-sync-service
+    environment:
+      ConnectionStrings__HangfireConnection: Host=spotify-sync-postgres;Database=postgres;Username=${SPOTIFY_SYNC_SERVICE_DB_USERNAME};Password=${SPOTIFY_SYNC_SERVICE_DB_PASSWORD}
+      ConnectionStrings__PostgresConnection: Host=spotify-sync-postgres;Port=5432;Database=postgres;Username=${SPOTIFY_SYNC_SERVICE_DB_USERNAME};Password=${SPOTIFY_SYNC_SERVICE_DB_PASSWORD};SSL Mode=Disable
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Username: ${SPOTIFY_SYNC_SERVICE_RABBITMQ_USERNAME}
+      RabbitMq__Password: ${SPOTIFY_SYNC_SERVICE_RABBITMQ_PASSWORD}
+    ports:
+      - "${SPOTIFY_SYNC_SERVICE_PORT}:8080"
+    networks:
+      - audio-archive-network
+    depends_on:
+      spotify-sync-postgres:
+        condition: service_healthy
   
-  # spotify-sync-postgres:
-  #   image: timescale/timescaledb:latest-pg18
-  #   container_name: spotify-sync-postgres
-  #   environment:
-  #     POSTGRES_USER: ${SPOTIFY_SYNC_SERVICE_DB_USERNAME}
-  #     POSTGRES_PASSWORD: ${SPOTIFY_SYNC_SERVICE_DB_PASSWORD}
-  #   ports:
-  #     - "${SPOTIFY_SYNC_SERVICE_DB_PORT}:5432"
-  #   networks:
-  #     - audio-archive-network
-  #   volumes:
-  #     - spotify_sync_data:/var/lib/postgresql/data
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U ${SPOTIFY_SYNC_DB_USER}"]
-  #     interval: 5s
-  #     timeout: 5s
-  #     retries: 5
+  spotify-sync-postgres:
+    image: timescale/timescaledb:latest-pg18
+    container_name: spotify-sync-postgres
+    environment:
+      POSTGRES_USER: ${SPOTIFY_SYNC_SERVICE_DB_USERNAME}
+      POSTGRES_PASSWORD: ${SPOTIFY_SYNC_SERVICE_DB_PASSWORD}
+    ports:
+      - "${SPOTIFY_SYNC_SERVICE_DB_PORT}:5432"
+    networks:
+      - audio-archive-network
+    volumes:
+      - spotify_sync_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SPOTIFY_SYNC_SERVICE_DB_USERNAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pgadmin_data:

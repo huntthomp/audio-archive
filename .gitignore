@@ -5,3 +5,6 @@ local
 .env
 .env.*
 !.env.example
+
+*obj/
+*bin/
