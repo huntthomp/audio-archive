@@ -27,9 +27,26 @@ func NewRabbitPublisher(amqpURL, exchangeName string) (*RabbitPublisher, error) 
 		return nil, fmt.Errorf("failed to open channel: %w", err)
 	}
 
+	// Declare main exchange
 	err = ch.ExchangeDeclare(
 		exchangeName,
 		"fanout",
+		true,
+		false,
+		false,
+		false,
+		nil,
+	)
+	if err != nil {
+		ch.Close()
+		conn.Close()
+		return nil, fmt.Errorf("failed to declare exchange: %w", err)
+	}
+
+	// Declare dead-letter exchange
+	err = ch.ExchangeDeclare(
+		"dead-letter."+exchangeName,
+		"direct",
 		true,
 		false,
 		false,
