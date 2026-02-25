@@ -15,16 +15,18 @@ import (
 	"hlthompson.dev/audio-archive-auth/internal/db/generated"
 	"hlthompson.dev/audio-archive-auth/internal/messaging"
 	"hlthompson.dev/audio-archive-auth/internal/spotify"
+	"hlthompson.dev/audio-archive-auth/internal/workers"
 )
 
 // Handler unifies configuration and services for all routes
 type Handler struct {
-	store         *sessions.CookieStore
-	db            db.Store
-	config        config.Config
-	jwtService    *auth.JWTService
-	cookieService *auth.CookieService
-	outboxService *messaging.OutboxService
+	store                 *sessions.CookieStore
+	db                    db.Store
+	config                config.Config
+	jwtService            *auth.JWTService
+	cookieService         *auth.CookieService
+	outboxService         *messaging.OutboxService
+	spotifyRefreshService *workers.SpotifyTokenRefreshWorker
 }
 
 func NewHandler(
@@ -34,14 +36,16 @@ func NewHandler(
 	jwtService *auth.JWTService,
 	cookieService *auth.CookieService,
 	outboxService *messaging.OutboxService,
+	spotifyRefreshService *workers.SpotifyTokenRefreshWorker,
 ) *Handler {
 	return &Handler{
-		store:         store,
-		db:            db,
-		config:        config,
-		jwtService:    jwtService,
-		cookieService: cookieService,
-		outboxService: outboxService,
+		store:                 store,
+		db:                    db,
+		config:                config,
+		jwtService:            jwtService,
+		cookieService:         cookieService,
+		outboxService:         outboxService,
+		spotifyRefreshService: spotifyRefreshService,
 	}
 }
 
@@ -67,7 +71,7 @@ func (h *Handler) fetchSpotifyUser(ctx context.Context, token *oauth2.Token) (sp
 // Users are upserted into a postgres database
 // This method also adds an event to the outbox to be broadcasted to RabbitMQ
 func (h *Handler) saveUserData(ctx context.Context, spotifyUser spotify.SpotifyUser, token *oauth2.Token) (generated.UsersUser, error) {
-	user, _, _, err := h.db.IngestUser(ctx, spotifyUser, token.RefreshToken, h.outboxService)
+	user, _, _, err := h.db.IngestUser(ctx, spotifyUser, token, h.outboxService)
 
 	if err != nil {
 		return generated.UsersUser{}, err

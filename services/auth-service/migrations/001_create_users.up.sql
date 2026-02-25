@@ -15,7 +15,10 @@ CREATE TABLE IF NOT EXISTS users.users (
 
 CREATE TABLE IF NOT EXISTS users.spotify_credentials (
     user_id UUID PRIMARY KEY REFERENCES users.users(id),
+    access_token TEXT NOT NULL,
     refresh_token TEXT NOT NULL,
+    expires_in INT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

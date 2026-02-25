@@ -7,32 +7,48 @@ package generated
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const upsertSpotifyCredentials = `-- name: UpsertSpotifyCredentials :one
 INSERT INTO
-    users.spotify_credentials (user_id, refresh_token)
+    users.spotify_credentials (user_id, access_token, refresh_token, expires_in, expires_at)
 VALUES
-    ($1, $2) ON CONFLICT (user_id) DO
+    ($1, $2, $3, $4, $5) ON CONFLICT (user_id) DO
 UPDATE
 SET
+    access_token = EXCLUDED.access_token,
     refresh_token = EXCLUDED.refresh_token,
-    last_updated = NOW() RETURNING user_id, refresh_token, created_at, last_updated
+    expires_in = EXCLUDED.expires_in,
+    expires_at = EXCLUDED.expires_at,
+    last_updated = NOW() RETURNING user_id, access_token, refresh_token, expires_in, expires_at, created_at, last_updated
 `
 
 type UpsertSpotifyCredentialsParams struct {
 	UserID       uuid.UUID
+	AccessToken  string
 	RefreshToken string
+	ExpiresIn    int32
+	ExpiresAt    time.Time
 }
 
 func (q *Queries) UpsertSpotifyCredentials(ctx context.Context, arg UpsertSpotifyCredentialsParams) (UsersSpotifyCredential, error) {
-	row := q.db.QueryRowContext(ctx, upsertSpotifyCredentials, arg.UserID, arg.RefreshToken)
+	row := q.db.QueryRowContext(ctx, upsertSpotifyCredentials,
+		arg.UserID,
+		arg.AccessToken,
+		arg.RefreshToken,
+		arg.ExpiresIn,
+		arg.ExpiresAt,
+	)
 	var i UsersSpotifyCredential
 	err := row.Scan(
 		&i.UserID,
+		&i.AccessToken,
 		&i.RefreshToken,
+		&i.ExpiresIn,
+		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.LastUpdated,
 	)

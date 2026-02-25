@@ -10,16 +10,17 @@ import (
 )
 
 type Config struct {
-	Host                     string
-	PublicHost               string
-	Port                     string
-	DBConnectionString       string
-	RabbitMQConnectionString string
-	JWTSecret                string
-	SessionSecret            string
-	AccessTokenLifetime      int
-	RefreshTokenLifetime     int
-	SpotifyOAuthConfig       oauth2.Config
+	Host                            string
+	PublicHost                      string
+	Port                            string
+	DBConnectionString              string
+	RabbitMQConnectionString        string
+	JWTSecret                       string
+	SessionSecret                   string
+	AccessTokenLifetime             int
+	RefreshTokenLifetime            int
+	SpotifyOAuthConfig              oauth2.Config
+	SpotifyTokenRefreshExpiryBuffer int
 }
 
 func LoadConfig() Config {
@@ -34,16 +35,17 @@ func LoadConfig() Config {
 	}
 
 	config := Config{
-		Host:                     getEnv("HOST", "0.0.0.0"),
-		PublicHost:               getEnv("PUBLIC_HOST", ""),
-		Port:                     getEnv("PORT", "8080"),
-		DBConnectionString:       getEnv("DB_CONNECTION_STRING", ""),
-		RabbitMQConnectionString: getEnv("RABBIT_MQ_CONNECTION_STRING", ""),
-		JWTSecret:                getEnv("JWT_SECRET", ""),
-		SessionSecret:            getEnv("SESSION_SECRET", ""),
-		AccessTokenLifetime:      accessTokenTimeout,
-		RefreshTokenLifetime:     refreshTokenTimeout,
-		SpotifyOAuthConfig:       loadSpotifyOAuthConfig(),
+		Host:                            getEnv("HOST", "0.0.0.0"),
+		PublicHost:                      getEnv("PUBLIC_HOST", ""),
+		Port:                            getEnv("PORT", "8080"),
+		DBConnectionString:              getEnv("DB_CONNECTION_STRING", ""),
+		RabbitMQConnectionString:        getEnv("RABBIT_MQ_CONNECTION_STRING", ""),
+		JWTSecret:                       getEnv("JWT_SECRET", ""),
+		SessionSecret:                   getEnv("SESSION_SECRET", ""),
+		AccessTokenLifetime:             accessTokenTimeout,
+		RefreshTokenLifetime:            refreshTokenTimeout,
+		SpotifyOAuthConfig:              loadSpotifyOAuthConfig(),
+		SpotifyTokenRefreshExpiryBuffer: 5 * 60,
 	}
 	return config
 }

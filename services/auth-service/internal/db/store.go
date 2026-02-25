@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/oauth2"
 	"hlthompson.dev/audio-archive-auth/internal/db/generated"
 	"hlthompson.dev/audio-archive-auth/internal/messaging"
 	"hlthompson.dev/audio-archive-auth/internal/spotify"
@@ -49,7 +50,7 @@ func InitDB(connectionString string) (*sql.DB, *Store, error) {
 func (s *Store) IngestUser(
 	ctx context.Context,
 	spotifyUser spotify.SpotifyUser,
-	refreshToken string,
+	token *oauth2.Token,
 	outboxService *messaging.OutboxService,
 ) (
 	generated.UsersUser,
@@ -102,7 +103,10 @@ func (s *Store) IngestUser(
 	// Upsert credentials
 	upsertUserCredentialsParams := generated.UpsertSpotifyCredentialsParams{
 		UserID:       userID,
-		RefreshToken: refreshToken,
+		AccessToken:  token.AccessToken,
+		RefreshToken: token.RefreshToken,
+		ExpiresIn:    int32(token.ExpiresIn),
+		ExpiresAt:    token.Expiry,
 	}
 
 	spotifyCredentials, err := qtx.UpsertSpotifyCredentials(ctx, upsertUserCredentialsParams)
@@ -186,4 +190,26 @@ func (s *Store) UpdateOutboxEvent(
 	updateOutboxEventParams generated.UpdateOutboxEventParams,
 ) (generated.InfraOutboxEvent, error) {
 	return s.q.UpdateOutboxEvent(ctx, updateOutboxEventParams)
+}
+
+func (s *Store) GetUserCredentials(
+	ctx context.Context,
+	uuids []uuid.UUID,
+) ([]generated.UsersSpotifyCredential, error) {
+	return s.q.GetUsersByIds(ctx, uuids)
+}
+
+func (s *Store) BatchUpdateSpotifyCredentials(
+	ctx context.Context,
+	userIDs []uuid.UUID,
+	accessTokens []string,
+	expiresIn []int32,
+) error {
+	params := generated.BatchUpdateSpotifyCredentialsParams{
+		UserIds:      userIDs,
+		AccessTokens: accessTokens,
+		ExpiresIn:    expiresIn,
+	}
+
+	return s.q.BatchUpdateSpotifyCredentials(ctx, params)
 }

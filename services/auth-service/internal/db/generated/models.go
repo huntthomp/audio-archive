@@ -37,7 +37,10 @@ type UsersSession struct {
 
 type UsersSpotifyCredential struct {
 	UserID       uuid.UUID
+	AccessToken  string
 	RefreshToken string
+	ExpiresIn    int32
+	ExpiresAt    time.Time
 	CreatedAt    time.Time
 	LastUpdated  time.Time
 }
