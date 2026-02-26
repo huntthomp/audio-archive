@@ -19,6 +19,7 @@ import (
 	"hlthompson.dev/audio-archive-auth/internal/db/generated"
 )
 
+// SpotifyTokenRefreshWorker handles refreshing spotify tokens
 type SpotifyTokenRefreshWorker struct {
 	store        *db.Store
 	clientID     string
@@ -34,6 +35,10 @@ func NewSpotifyTokenRefreshWorker(store *db.Store, clientID string, clientSecret
 	}
 }
 
+// RefreshTokens takes in a list of possibly stale credentials
+// fetched from the database and refreshes the old ones
+//
+// This method also handles updating the database credentials
 func (w *SpotifyTokenRefreshWorker) RefreshTokens(ctx context.Context, credentials []generated.UsersSpotifyCredential) ([]string, error) {
 	userIds := make([]uuid.UUID, len(credentials))
 	tokens := make([]string, len(credentials))
@@ -53,7 +58,7 @@ func (w *SpotifyTokenRefreshWorker) RefreshTokens(ctx context.Context, credentia
 		wg.Add(1)
 		go func(index int, credential generated.UsersSpotifyCredential) {
 			defer wg.Done()
-			token, err := w.refreshToken(ctx, credential)
+			token, err := w.refreshToken(credential)
 			if err != nil {
 				return
 			}
@@ -71,7 +76,8 @@ func (w *SpotifyTokenRefreshWorker) RefreshTokens(ctx context.Context, credentia
 	return tokens, nil
 }
 
-func (w *SpotifyTokenRefreshWorker) refreshToken(ctx context.Context, credential generated.UsersSpotifyCredential) (oauth2.Token, error) {
+// refreshToken refreshes a single stale token
+func (w *SpotifyTokenRefreshWorker) refreshToken(credential generated.UsersSpotifyCredential) (oauth2.Token, error) {
 	// Request new tokens
 	data := url.Values{
 		"grant_type":    {"refresh_token"},
