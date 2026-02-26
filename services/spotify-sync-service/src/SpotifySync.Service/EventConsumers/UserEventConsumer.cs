@@ -1,7 +1,7 @@
 using System.Text.Json;
 using SpotifySync.Service.Models;
 using RabbitMQ.Client;
-using SpotifySync.Service.Repositories;
+using SpotifySync.Service.Data.Repositories;
 using SpotifySync.Service.Data.Models;
 
 namespace SpotifySync.Service.EventConsumers;

@@ -1,38 +1,27 @@
-CREATE SCHEMA spotify_data;
+CREATE SCHEMA IF NOT EXISTS spotify_data;
 
-CREATE TABLE spotify_data.artists (
+CREATE TABLE IF NOT EXISTS spotify_data.artists(
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     spotify_id TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     image_url TEXT,
-    followers INT,
-    popularity INT,
     genres TEXT [],
     last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE spotify_data.artist_history (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    artist_id BIGINT NOT NULL REFERENCES spotify_data.artists(id),
-    name TEXT NOT NULL,
-    image_url TEXT,
-    followers INT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE spotify_data.albums (
+CREATE TABLE IF NOT EXISTS spotify_data.albums(
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     spotify_id TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     image_url TEXT,
-    release_date DATE,
+    release_date TEXT NOT NULL,
     total_tracks INT NOT NULL,
     last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE spotify_data.tracks (
+CREATE TABLE IF NOT EXISTS spotify_data.tracks(
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     spotify_id TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
@@ -44,30 +33,32 @@ CREATE TABLE spotify_data.tracks (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE spotify_data.track_artist (
+-- Table to track changes in an artist's name and profile image
+-- Followers not included due to Spotify's new Feb 2026 API 
+-- changes removing followers field
+CREATE TABLE IF NOT EXISTS spotify_data.artist_history (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    artist_id BIGINT NOT NULL REFERENCES spotify_data.artists(id),
+    name TEXT NOT NULL,
+    image_url TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Relational tables
+CREATE TABLE IF NOT EXISTS spotify_data.track_artist (
     track_id BIGINT NOT NULL REFERENCES spotify_data.tracks(id),
     artist_id BIGINT NOT NULL REFERENCES spotify_data.artists(id),
     position INT NOT NULL DEFAULT 0,
+    last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (track_id, artist_id)
 );
 
-CREATE TABLE spotify_data.album_artist (
+CREATE TABLE IF NOT EXISTS spotify_data.album_artist (
     album_id BIGINT NOT NULL REFERENCES spotify_data.albums(id),
     artist_id BIGINT NOT NULL REFERENCES spotify_data.artists(id),
     position INT NOT NULL DEFAULT 0,
+    last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (album_id, artist_id)
 );
-
-CREATE SCHEMA user_history;
-
-CREATE TABLE user_history.streams (
-    user_id TEXT NOT NULL,
-    track_id BIGINT NOT NULL REFERENCES spotify_data.tracks(id),
-    played_at TIMESTAMPTZ NOT NULL,
-    ms_played INT NOT NULL,
-    PRIMARY KEY (user_id, played_at)
-);
-
-SELECT create_hypertable('user_history.streams', 'played_at');

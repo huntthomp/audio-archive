@@ -5,8 +5,10 @@ using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using RabbitMQ.Client;
 using SpotifySync.Service.Data;
+using SpotifySync.Service.Data.Repositories;
 using SpotifySync.Service.EventConsumers;
-using SpotifySync.Service.Repositories;
+using SpotifySync.Service.Jobs;
+using SpotifySync.Service.Workers;
 
 
 JsonConvert.DefaultSettings = () => new JsonSerializerSettings { MaxDepth = 128 };
@@ -15,17 +17,16 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
-// builder.Services.AddHttpClient("HistoryApi", client =>
-// {
-//     client.BaseAddress = new Uri(builder.Configuration["HistoryApi__BaseUrl"]);
-// });
+builder.Services.AddHttpClient();
 
-builder.Services.AddScoped<UserHistoryScheduler>();
+builder.Services.AddScoped<UserHistoryOrchestratorJob>();
+builder.Services.AddScoped<UserHistoryWorker>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("PostgresConnection")));
 builder.Services.AddScoped<UserRepository>();
-//builder.Services.AddScoped<UserHistoryWorker>();
+builder.Services.AddScoped<UserHistoryRepository>();
+builder.Services.AddScoped<SpotifyDataRepository>();
 
 builder.Services.AddHangfire(config => config
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
@@ -63,10 +64,10 @@ app.UseHangfireDashboard("/hangfire", new DashboardOptions
     Authorization = [new AllowAllDashboardFilter()]
 });
 
-RecurringJob.AddOrUpdate<UserHistoryScheduler>(
+RecurringJob.AddOrUpdate<UserHistoryOrchestratorJob>(
     "user-history-scheduler",
-    x => x.Run(),
-    Cron.Hourly);
+    x => x.RunAsync(),
+    "*/10 * * * *");
 
 app.Run();
 

@@ -1,8 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using SpotifySync.Service.Data;
 using SpotifySync.Service.Data.Models;
 
-namespace SpotifySync.Service.Repositories;
+namespace SpotifySync.Service.Data.Repositories;
 
 public class UserRepository
 {
@@ -16,8 +15,15 @@ public class UserRepository
     public async Task<User?> GetUserAsync(Guid id)
     {
         return await _db.Users
-            .FromSqlRaw("SELECT * FROM users WHERE id = {0}", id)
+            .FromSqlRaw("SELECT * FROM spotify_sync.users WHERE id = {0}", id)
             .FirstOrDefaultAsync();
+    }
+
+    public async Task<User[]> GetUsersByLastHistoryUpdate(TimeSpan timeSpan)
+    {
+        return await _db.Users
+            .FromSqlRaw("SELECT * FROM spotify_sync.users WHERE last_history_update IS NULL OR last_history_update + {0} <= now()", timeSpan)
+            .ToArrayAsync();
     }
 
     public async Task UpsertUserAsync(User user)
